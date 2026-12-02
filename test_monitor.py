@@ -49,15 +49,16 @@ def run_with_failure(previous):
 
 
 class MonitorTests(unittest.TestCase):
-    def test_only_future_weekend_lunch_with_explicit_availability(self):
+    def test_only_future_weekend_lunch_and_dinner_with_explicit_availability(self):
         data = response({
-            "2026-10-10": {"a": slot(), "b": slot(False), "c": slot(meal="dinner")},
+            "2026-10-10": {"a": slot(), "b": slot(False), "c": slot(meal="dinner", seconds=64800),
+                           "g": slot(meal="other", seconds=36000)},
             "2026-10-11": {"d": slot(seconds=46800)},
             "2026-10-12": {"e": slot()},
             "2026-10-03": {"f": slot()},
         })
         self.assertEqual(monitor.candidates(data, date(2026, 10, 7)),
-                         {("2026-10-10", 43200), ("2026-10-11", 46800)})
+                         {("2026-10-10", 43200), ("2026-10-10", 64800), ("2026-10-11", 46800)})
 
     def test_malformed_response_is_not_treated_as_full(self):
         for data in ({}, {"data": {}}, response([]), response({"bad": {}})):
@@ -69,7 +70,7 @@ class MonitorTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             monitor.candidates(data, date(2026, 10, 7))
 
-    def test_course_parser_tracks_lunch_ids_and_csrf(self):
+    def test_course_parser_tracks_course_ids_and_csrf(self):
         html = '''<meta name="csrf-token" content="sample-token">
         <div class="menu-item show-more-expander">
           <input name="reservation[orders_attributes][1][menu_item_id]" value="lunch-id">
@@ -78,10 +79,13 @@ class MonitorTests(unittest.TestCase):
         <div class="menu-item"><input name="reservation[orders_attributes][2][menu_item_id]" value="dinner-id">
           <div class="menu-item-name">ディナーコース</div></div>
         <div class="menu-item"><input name="reservation[orders_attributes][3][menu_item_id]" value="new-lunch">
-          <div class="menu-item-name">ランチ、ディナーコース</div></div>'''
+          <div class="menu-item-name">ランチ、ディナーコース</div></div>
+        <div class="menu-item"><input name="reservation[orders_attributes][4][menu_item_id]" value="notice-id">
+          <div class="menu-item-name">お店からのお知らせとお約束</div></div>'''
         token, courses = monitor.parse_page(html)
         self.assertEqual(token, "sample-token")
-        self.assertEqual(courses, {"lunch-id": "ランチコース", "new-lunch": "ランチ、ディナーコース"})
+        self.assertEqual(courses, {"lunch-id": "ランチコース", "dinner-id": "ディナーコース",
+                                   "new-lunch": "ランチ、ディナーコース"})
 
     def test_course_missing_raises_instead_of_silent_monitoring(self):
         with self.assertRaises(ValueError):
@@ -229,6 +233,26 @@ class MonitorTests(unittest.TestCase):
             monitor.run(SimpleNamespace(test_notification=False, dry_run=False, weeks=52))
         self.assertEqual(saved, [{"available": [], "error": None, "failures": 0, "checked_week": "2026-W41"}])
         self.assertIn('"weeks_scanned": 7', printed.call_args.args[0])
+
+
+class NotificationTests(unittest.TestCase):
+    def test_new_slot_notification_names_seats_not_only_lunch(self):
+        notified = []
+        class State:
+            def load(self):
+                return {"available": [], "error": None, "failures": 0, "checked_week": "2026-W41"}
+            def save(self, state):
+                pass
+        class Client:
+            weeks_scanned = 7
+            courses = {"dinner-id": "おまかせコース"}
+            def scan(self, weeks):
+                return ["2026-10-10|64800|dinner-id"]
+        with patch.dict(monitor.os.environ, {}, clear=True),              patch.object(monitor, "GitHubState", return_value=State()),              patch.object(monitor, "TableCheck", return_value=Client()),              patch.object(monitor, "notify", side_effect=lambda *a: notified.append(a)),              patch("builtins.print"):
+            monitor.run(SimpleNamespace(test_notification=False, dry_run=False, weeks=52))
+        title, message = notified[0]
+        self.assertEqual(title, "初音鮨：2名の席に空きが出ました")
+        self.assertIn("2026-10-10 18:00 おまかせコース", message)
 
 
 HC_URL = "https://hc-ping.com/00000000-0000-0000-0000-000000000000"
