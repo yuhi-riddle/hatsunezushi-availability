@@ -231,5 +231,66 @@ class MonitorTests(unittest.TestCase):
         self.assertIn('"weeks_scanned": 7', printed.call_args.args[0])
 
 
+HC_URL = "https://hc-ping.com/00000000-0000-0000-0000-000000000000"
+
+
+def run_success(env, dry_run=False, ping_error=None):
+    """Run one successful scan; return the URLs sent to the network and stderr lines."""
+    sent, errors = [], []
+    class State:
+        def load(self):
+            return {"available": [], "error": None, "failures": 0, "checked_week": "2026-W41"}
+        def save(self, state):
+            pass
+    class Client:
+        weeks_scanned = 7
+        def scan(self, weeks):
+            return []
+    def fake_urlopen(request, timeout=None):
+        sent.append(request.full_url)
+        if ping_error:
+            raise ping_error
+        return ok_response()
+    def fake_print(*args, file=None, **kwargs):
+        if file is monitor.sys.stderr:
+            errors.append(args[0])
+    with patch.dict(monitor.os.environ, env, clear=True),          patch.object(monitor, "GitHubState", return_value=State()),          patch.object(monitor, "TableCheck", return_value=Client()),          patch.object(monitor, "urlopen", side_effect=fake_urlopen),          patch.object(monitor, "datetime") as clock,          patch("builtins.print", side_effect=fake_print):
+        clock.now.return_value.strftime.return_value = "2026-W41"
+        monitor.run(SimpleNamespace(test_notification=False, dry_run=dry_run, weeks=52))
+    return sent, errors
+
+
+class HealthcheckTests(unittest.TestCase):
+    def test_successful_scan_pings_healthcheck(self):
+        sent, _ = run_success({"HEALTHCHECK_URL": HC_URL})
+        self.assertEqual(sent, [HC_URL])
+
+    def test_no_ping_without_setting(self):
+        sent, _ = run_success({})
+        self.assertEqual(sent, [])
+
+    def test_dry_run_does_not_ping(self):
+        sent, _ = run_success({"HEALTHCHECK_URL": HC_URL}, dry_run=True)
+        self.assertEqual(sent, [])
+
+    def test_failed_scan_does_not_ping(self):
+        with patch.dict(monitor.os.environ, {"HEALTHCHECK_URL": HC_URL}),              patch.object(monitor, "urlopen") as opened:
+            run_with_failure({"available": [], "error": None, "failures": 0})
+        opened.assert_not_called()
+
+    def test_ping_failure_does_not_fail_the_run_or_leak_url(self):
+        _, errors = run_success({"HEALTHCHECK_URL": HC_URL}, ping_error=URLError("down"))
+        self.assertEqual(len(errors), 1)
+        self.assertNotIn("hc-ping", errors[0])
+
+    def test_non_https_url_is_not_pinged(self):
+        sent, errors = run_success({"HEALTHCHECK_URL": "http://hc-ping.com/x"})
+        self.assertEqual(sent, [])
+        self.assertEqual(len(errors), 1)
+
+    def test_error_label_names_healthcheck(self):
+        self.assertEqual(monitor.describe_error(http_error(404, HC_URL)), "HTTPError 404 healthcheck")
+
+
 if __name__ == "__main__":
     unittest.main()

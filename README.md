@@ -19,6 +19,7 @@ GitHubリポジトリのSettings → Secrets and variables → Actionsで設定�
 | Secret | `NTFY_TOPIC` | Androidで購読しているトピック名 |
 | Secret | `NTFY_SERVER` | ntfyサーバーURL。省略時は `https://ntfy.sh` |
 | Secret | `NTFY_TOKEN` | 認証が必要なサーバーだけ設定 |
+| Secret | `HEALTHCHECK_URL` | 生存確認のPing URL。省略時は送らない |
 | Variable | `MONITOR_ENABLED` | `true` にすると監視と通知テストを実行可能 |
 
 無料のntfy.shでは、トピック名を知っている人が通知を読み書きできます。推測されにくい専用トピックを使ってください。通知には予約枠とコース名だけを載せます。
@@ -63,10 +64,17 @@ GitHubの定期実行（`schedule`）は混雑時に捨てられることがあ�
 
 成功すると応答は `204` になります。停止するには `MONITOR_ENABLED` を `false` にします（外部からの起動もジョブの条件で止まります）。
 
-外部からの起動が止まっても、予備の `schedule` が成功し続けるため、監視のエラー通知は鳴りません。気づけるように次の2つを設定します。
+外部からの起動が止まっても、予備の `schedule` が成功し続けるため、監視のエラー通知は鳴りません。気づけるように、次の「生存確認」を設定します。トークンの期限日の1週間前には、作り直しのリマインダーも入れておきます。
 
-- cron-job.org のジョブの Notifications で、実行の失敗時と、失敗が続いてジョブが自動停止したときのメール通知をオンにする
-- トークンの期限日の1週間前に、作り直しのリマインダーを入れる
+## 生存確認（healthchecks.io）
+
+確認に成功するたびに healthchecks.io へ合図を送ります。合図が決めた時間届かないと、healthchecks.io が通知します。トークン切れ、cron-job.org の停止、GitHubの定期実行の停止、確認の失敗が続いた場合のどれでも気づけます。`dry_run` と通知テストでは合図を送りません。合図の送信に失敗しても、確認そのものは成功として扱います。
+
+1. healthchecks.io で Check を作り、Period を 1 hour、Grace Time を 2 hours にする（予備の `schedule` だけでは間隔が3時間を超えるため、外部からの起動が止まると通知されます）
+2. Integrations で通知先を追加する（ntfy を選べば、空席通知と同じアプリで受け取れます）
+3. Check の Ping URL を Secret `HEALTHCHECK_URL` に登録する
+
+Ping URL を知っている人は合図を偽装できます。ログやコードには出力しません。
 
 ## ローカル確認
 

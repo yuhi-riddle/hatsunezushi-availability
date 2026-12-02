@@ -34,6 +34,7 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           NTFY_SERVER: ${{ secrets.NTFY_SERVER }}
           NTFY_TOKEN: ${{ secrets.NTFY_TOKEN }}
+          HEALTHCHECK_URL: ${{ secrets.HEALTHCHECK_URL }}
           TEST_NOTIFICATION: ${{ inputs.test_notification }}
           DRY_RUN: ${{ inputs.dry_run }}
         run: |
