@@ -25,7 +25,8 @@ def describe_error(exc):
     if not isinstance(exc, HTTPError):
         return type(exc).__name__
     host = urlparse(exc.filename or "").hostname or ""
-    stage = {"www.tablecheck.com": "tablecheck", "api.github.com": "github"}.get(host, "ntfy")
+    stage = {"www.tablecheck.com": "tablecheck", "api.github.com": "github",
+             "hc-ping.com": "healthcheck"}.get(host, "ntfy")
     return f"HTTPError {exc.code} {stage}"
 
 
@@ -168,6 +169,7 @@ class TableCheck:
         for week in range(weeks):
             day = (today + timedelta(days=7 * week)).isoformat()
             data = self.timetable(day)
+            self.weeks_scanned = week + 1
             possible.update(candidates(data, today))
             # Weeks beyond the booking window return no slots; stop there to avoid rate limits.
             empty_weeks = 0 if data["data"]["slots"] else empty_weeks + 1
@@ -208,6 +210,18 @@ def notify(title, message):
     request = Request(server, data=json.dumps(payload, ensure_ascii=False).encode("utf-8"), headers=headers)
     with urlopen(request, timeout=10) as response:
         json.load(response)
+
+
+def ping_healthcheck():
+    """Tell the dead man's switch that a scan succeeded; it alerts when pings stop."""
+    url = os.environ.get("HEALTHCHECK_URL")
+    if not url:
+        return
+    parsed = urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("HEALTHCHECK_URL must be an HTTPS URL")
+    with urlopen(Request(url, headers={"User-Agent": "hatsunezushi-monitor"}), timeout=10) as response:
+        response.read()
 
 
 class GitHubState:
@@ -269,8 +283,14 @@ def run(args):
                  "checked_week": datetime.now(JST).strftime("%G-W%V")}
         if store and state != previous:
             store.save(state)
-        print(json.dumps({"weeks_scanned": args.weeks, "available_slots": len(current),
+        print(json.dumps({"weeks_scanned": client.weeks_scanned, "available_slots": len(current),
                           "new_slots": len(additions), "dry_run": args.dry_run}))
+        if not args.dry_run:
+            try:
+                ping_healthcheck()
+            except Exception as exc:
+                # A missed ping is reported by the healthcheck service itself; keep the scan successful.
+                print("Healthcheck ping failed: " + describe_error(exc), file=sys.stderr)
     except Exception as exc:
         # Never erase availability state on failed or partial scans.
         # Alert once per failure streak; stop counting after the alert to avoid extra commits.
