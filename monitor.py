@@ -18,6 +18,7 @@ JST = timezone(timedelta(hours=9))
 ATTEMPTS = 3
 FAILURES_BEFORE_ALERT = 3
 EMPTY_WEEKS_AT_WINDOW_END = 2
+MEALS = ("lunch", "dinner")
 
 
 def describe_error(exc):
@@ -55,7 +56,7 @@ def candidates(data, today):
                 if not isinstance(value.get("available"), bool):
                     raise ValueError("Invalid availability flag")
                 if value["available"] and parsed >= today and parsed.weekday() in (5, 6):
-                    if value["meal"] == "lunch":
+                    if value["meal"] in MEALS:
                         seconds = value["seconds"]
                         if not isinstance(seconds, int) or not 0 <= seconds < 86400:
                             raise ValueError("Invalid slot time")
@@ -103,7 +104,8 @@ class CourseParser(HTMLParser):
             self.item["name"] = "".join(self.name_parts).strip()
             self.name_depth = None
         if self.depth == self.item_depth:
-            if self.item.get("id") and "ランチ" in self.item.get("name", ""):
+            # Notices are listed like courses; only names containing "コース" are bookable courses.
+            if self.item.get("id") and "コース" in self.item.get("name", ""):
                 self.courses[self.item["id"]] = self.item["name"]
             self.item_depth = None
         self.depth -= 1
@@ -113,7 +115,7 @@ def parse_page(html):
     parser = CourseParser()
     parser.feed(html)
     if not parser.token or not parser.courses:
-        raise ValueError("Reservation page or lunch courses changed")
+        raise ValueError("Reservation page or courses changed")
     return parser.token, parser.courses
 
 
@@ -278,7 +280,7 @@ def run(args):
                 lines.append(f"{day} {seconds // 3600:02}:{seconds % 3600 // 60:02} {client.courses[course]}")
             if len(additions) > 20:
                 lines.append(f"ほか {len(additions) - 20} 枠")
-            notify("初音鮨：2名のランチに空きが出ました", "\n".join(lines) + "\n通知をタップして最新の空席を確認してください。")
+            notify("初音鮨：2名の席に空きが出ました", "\n".join(lines) + "\n通知をタップして最新の空席を確認してください。")
         state = {"available": current, "error": None, "failures": 0,
                  "checked_week": datetime.now(JST).strftime("%G-W%V")}
         if store and state != previous:
