@@ -10,10 +10,10 @@ preview_urls = false
 [triggers]
 crons = ["*/2 * * * *"]
 
-# npx wrangler kv namespace create STATE で作ったIDに置き換える
+# npx wrangler kv namespace create STATE で作ったID（秘密情報ではない）
 [[kv_namespaces]]
 binding = "STATE"
-id = "REPLACE_WITH_KV_NAMESPACE_ID"
+id = "7461dc0f8cd348a4980b4dda8c1201ca"
 
 [observability]
 enabled = true
