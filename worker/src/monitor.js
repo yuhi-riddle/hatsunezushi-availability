@@ -132,7 +132,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export class TableCheck {
   constructor({ fetchImpl = fetch, budgetMs = 60000, pauseMs = 500, maxRequests = 45 } = {}) {
-    this.fetch = fetchImpl;
+    // Workers throws "Illegal invocation" when fetch is called as a method of another object.
+    this.fetch = (...args) => fetchImpl(...args);
     this.deadline = Date.now() + budgetMs;
     this.pauseMs = pauseMs;
     this.cookies = new Map();

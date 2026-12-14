@@ -154,3 +154,14 @@ test("formatSlots names course and time", () => {
   assert.equal(formatSlots(["2026-12-19|43200|lunch-id"], { "lunch-id": "ランチコース" }).split("\n")[0],
     "2026-12-19 12:00 ランチコース");
 });
+
+test("fetch is not called as a method (Workers throws Illegal invocation)", async () => {
+  const inner = fakeFetch();
+  const strict = function (...args) {
+    if (this !== undefined && this !== globalThis) throw new TypeError("Illegal invocation");
+    return inner(...args);
+  };
+  const tc = new TableCheck({ fetchImpl: strict, pauseMs: 0 });
+  await tc.init();
+  assert.ok(tc.courses["lunch-id"]);
+});
