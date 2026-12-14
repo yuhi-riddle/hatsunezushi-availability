@@ -2,6 +2,10 @@ name = "hatsunezushi-availability"
 main = "src/index.js"
 compatibility_date = "2026-12-01"
 
+# 定期実行だけで動くので、公開URLは作らない
+workers_dev = false
+preview_urls = false
+
 # 2分おき。1分おきにもできるが、お店のサイトへの負担を考えて2分にしている
 [triggers]
 crons = ["*/2 * * * *"]
