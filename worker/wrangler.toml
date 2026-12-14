@@ -1,0 +1,15 @@
+name = "hatsunezushi-availability"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+# 2分おき。1分おきにもできるが、お店のサイトへの負担を考えて2分にしている
+[triggers]
+crons = ["*/2 * * * *"]
+
+# npx wrangler kv namespace create STATE で作ったIDに置き換える
+[[kv_namespaces]]
+binding = "STATE"
+id = "REPLACE_WITH_KV_NAMESPACE_ID"
+
+[observability]
+enabled = true
